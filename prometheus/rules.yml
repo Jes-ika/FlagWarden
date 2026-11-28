@@ -1,0 +1,18 @@
+groups:
+  - name: checkout-slo
+    interval: 5s
+    rules:
+      - alert: CheckoutErrorRateHigh
+        expr: >
+          sum(rate(checkout_requests_total{result="failure"}[30s]))
+          / clamp_min(sum(rate(checkout_requests_total[30s])), 0.0001) > 0.5
+        for: 30s
+        labels:
+          severity: critical
+          service: checkout
+          env: production
+        annotations:
+          summary: "Checkout error rate above 50%"
+          description: "Payment checkout failures are elevated for more than 30s. Common cause: a bad feature-flag or remote-config rollout."
+          runbook_url: "http://localhost:8001"
+          dashboard_url: "http://localhost:3000"

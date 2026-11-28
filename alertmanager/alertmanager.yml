@@ -1,0 +1,13 @@
+# Alertmanager routing for the full docker-compose deployment (agent runs as a container).
+route:
+  receiver: flagwarden
+  group_by: ["alertname"]
+  group_wait: 0s
+  group_interval: 30s
+  repeat_interval: 4m
+
+receivers:
+  - name: flagwarden
+    webhook_configs:
+      - url: http://agent:8001/webhooks/alertmanager
+        send_resolved: true

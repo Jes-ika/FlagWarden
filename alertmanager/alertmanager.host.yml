@@ -1,0 +1,14 @@
+# Alertmanager routing for hybrid mode (agent running on the host).
+# Activate with:  AM_CONFIG_FILE=./alertmanager/alertmanager.host.yml docker compose up -d prometheus alertmanager grafana
+route:
+  receiver: flagwarden
+  group_by: ["alertname"]
+  group_wait: 0s
+  group_interval: 30s
+  repeat_interval: 4m
+
+receivers:
+  - name: flagwarden
+    webhook_configs:
+      - url: http://host.docker.internal:8001/webhooks/alertmanager
+        send_resolved: true

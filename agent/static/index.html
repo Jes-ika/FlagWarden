@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>FlagWarden — Approval Console</title>
+<style>
+  :root {
+    --bg:#0a0e13; --panel:#11161d; --panel2:#161d26; --border:#1e2630; --border2:#2a3543;
+    --text:#d7dee8; --dim:#7b8794; --faint:#4a5561;
+    --red:#ff5470; --green:#3ddc97; --amber:#ffb454; --cyan:#4cc9f0; --violet:#a78bfa;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--text); font-family:ui-sans-serif,system-ui,"Segoe UI",sans-serif;
+         font-size:14px; min-height:100vh; display:flex; flex-direction:column; }
+  .mono { font-family:ui-monospace,"Cascadia Code",Consolas,monospace; }
+
+  header { display:flex; align-items:center; gap:14px; padding:14px 24px;
+           border-bottom:1px solid var(--border); background:var(--panel); }
+  .logo { font-weight:800; letter-spacing:1.5px; font-size:18px; }
+  .logo .shield { color:var(--cyan); }
+  .badge { padding:4px 12px; border-radius:999px; font-size:11px; font-weight:700; letter-spacing:1px;
+           border:1px solid var(--border2); color:var(--dim); }
+  .badge.ANALYZING { color:var(--cyan); border-color:#1e4b60; animation:pulse 1.2s infinite; }
+  .badge.AWAITING_APPROVAL { color:var(--amber); border-color:#5a4023; animation:pulse 1.2s infinite; }
+  .badge.EXECUTING { color:var(--cyan); border-color:#1e4b60; animation:pulse .8s infinite; }
+  .badge.RESOLVED { color:var(--green); border-color:#1d4d38; }
+  .badge.REJECTED, .badge.EXPIRED, .badge.FAILED { color:var(--red); border-color:#5a2331; }
+  @keyframes pulse { 50% { opacity:.55; } }
+  .chips { margin-left:auto; display:flex; gap:8px; align-items:center; }
+  .chip { font-size:11px; padding:3px 10px; border-radius:6px; color:var(--dim);
+          border:1px solid var(--border); background:var(--panel2); }
+  .chip.on { color:var(--green); border-color:#1d4d38; }
+  #conn { width:9px; height:9px; border-radius:50%; background:var(--green); }
+  #conn.down { background:var(--red); }
+
+  main { flex:1; padding:20px 24px; display:grid; grid-template-columns: 1.1fr .9fr; gap:18px;
+         max-width:1400px; margin:0 auto; width:100%; }
+  @media (max-width:1000px) { main { grid-template-columns:1fr; } }
+  .col { display:flex; flex-direction:column; gap:14px; }
+
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px 18px; }
+  .panel h2 { font-size:11px; letter-spacing:1.6px; color:var(--faint); font-weight:700; margin-bottom:10px; }
+
+  .idle { text-align:center; padding:60px 20px; color:var(--dim); }
+  .idle .big { font-size:52px; margin-bottom:14px; }
+  .idle h1 { font-size:20px; color:var(--text); margin-bottom:8px; }
+
+  .kv { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:6px; }
+  .kv div { font-size:12px; color:var(--dim); background:var(--panel2); border:1px solid var(--border);
+            padding:4px 10px; border-radius:6px; }
+  .kv b { color:var(--text); font-weight:600; }
+  .critical { color:var(--red); font-weight:700; }
+
+  .metrics { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+  .metric { background:var(--panel2); border:1px solid var(--border); border-radius:10px; padding:10px 14px; }
+  .metric .label { font-size:10px; letter-spacing:1.2px; color:var(--faint); font-weight:700; }
+  .metric .value { font-size:24px; font-weight:800; margin-top:2px; }
+  .metric .value.good { color:var(--green); } .metric .value.bad { color:var(--red); }
+
+  .diagnosis { line-height:1.55; color:var(--text); background:var(--panel2);
+               border-left:3px solid var(--violet); padding:12px 14px; border-radius:0 8px 8px 0; }
+
+  .cand { background:var(--panel2); border:1px solid var(--border); border-radius:10px; padding:14px; margin-bottom:10px; }
+  .cand.primary { border-color:#3b2a3f; background:#181220; }
+  .cand .top { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+  .rank { font-size:10px; font-weight:800; letter-spacing:1px; padding:3px 8px; border-radius:5px;
+          background:#233042; color:var(--cyan); }
+  .cand.primary .rank { background:#3d1d2a; color:var(--red); }
+  .verdict { font-size:11px; padding:4px 10px; border-radius:6px; display:inline-block; margin:4px 0 6px; }
+  .verdict.primary { background:#3d1d2a; color:var(--red); border:1px solid #5a2331; }
+  .verdict.mid { background:#2a2313; color:var(--amber); border:1px solid #5a4023; }
+  .verdict.dim { background:#161d26; color:var(--faint); border:1px solid var(--border); }
+  .actionline { font-size:12px; color:var(--cyan); background:#0f1d26; border:1px solid #1e4b60;
+                padding:6px 10px; border-radius:6px; margin:8px 0; }
+  .blastline { color:var(--amber); }
+  .flagname { font-weight:700; font-size:15px; }
+  .conf { margin-left:auto; display:flex; align-items:center; gap:8px; }
+  .confbar { width:90px; height:6px; background:#0d1117; border-radius:3px; overflow:hidden; }
+  .confbar i { display:block; height:100%; border-radius:3px; }
+  .conf .pct { font-size:12px; font-weight:700; color:var(--dim); width:38px; text-align:right; }
+  .diff { margin:8px 0; display:flex; flex-direction:column; gap:4px; }
+  .diffline { font-size:13px; display:flex; gap:10px; align-items:center; }
+  .field { color:var(--dim); min-width:120px; }
+  .old { color:var(--red); background:#2a1218; padding:2px 8px; border-radius:5px; }
+  .new { color:var(--green); background:#10241b; padding:2px 8px; border-radius:5px; }
+  .arrow { color:var(--faint); }
+  .meta-line { font-size:12px; color:var(--dim); display:flex; gap:14px; flex-wrap:wrap; margin-top:6px; }
+  .meta-line b { color:var(--text); font-weight:600; }
+  .auditline { font-size:12px; color:var(--faint); margin-top:6px; font-style:italic; }
+
+  .approval { border-color:#5a4023; background:#17130d; }
+  .count-label { font-size:11px; letter-spacing:1.4px; color:var(--amber); font-weight:800; margin-bottom:8px; }
+  .countbar { height:10px; background:#0d1117; border-radius:5px; overflow:hidden; margin-bottom:6px; }
+  .countbar i { display:block; height:100%; background:linear-gradient(90deg,#ff5470,#ffb454); transition:width .5s linear; }
+  .count-sec { font-size:12px; color:var(--dim); margin-bottom:12px; }
+  .count-sec b { color:var(--amber); }
+  .btnrow { display:flex; gap:12px; }
+  button.action { flex:1; padding:14px; font-size:14px; font-weight:800; letter-spacing:1px; border-radius:10px;
+                  cursor:pointer; border:1px solid; transition:.15s; }
+  #approve { background:#3d1d2a; color:var(--red); border-color:#5a2331; }
+  #approve:hover:not(:disabled) { background:#5a2331; }
+  #reject { background:transparent; color:var(--dim); border-color:var(--border2); }
+  #reject:hover:not(:disabled) { color:var(--text); border-color:var(--dim); }
+  button.action:disabled { opacity:.35; cursor:not-allowed; }
+
+  .banner { border-radius:10px; padding:14px 16px; font-weight:700; line-height:1.5; }
+  .banner.RESOLVED { background:#0f2019; border:1px solid #1d4d38; color:var(--green); }
+  .banner.REJECTED, .banner.EXPIRED, .banner.FAILED { background:#200f14; border:1px solid #5a2331; color:var(--red); }
+
+  #log { font-size:12.5px; line-height:1.7; max-height:260px; overflow-y:auto; }
+  .logline { display:flex; gap:10px; }
+  .logline .ts { color:var(--faint); white-space:nowrap; }
+  .logline .lv-info { color:var(--dim); } .logline .lv-warn { color:var(--amber); }
+  .logline .lv-good { color:var(--green); } .logline .lv-bad { color:var(--red); }
+
+  details.alertjson { margin-top:12px; }
+  details.alertjson summary { cursor:pointer; font-size:12px; color:var(--faint); }
+  details.alertjson pre { font-size:11px; color:var(--dim); background:#0d1117; padding:10px;
+                          border-radius:8px; margin-top:8px; overflow-x:auto; }
+
+  footer { border-top:1px solid var(--border); padding:12px 24px; display:flex; gap:18px;
+           font-size:12px; color:var(--faint); }
+  footer a { color:var(--dim); text-decoration:none; }
+  footer a:hover { color:var(--cyan); }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><span class="shield">🛡</span> FLAGWARDEN</div>
+  <div class="badge" id="status-badge">ARMED</div>
+  <span style="color:var(--faint);font-size:12px;" id="project-label"></span>
+  <div class="chips">
+    <div class="chip" id="chip-llm">LLM ?</div>
+    <div class="chip" id="chip-fs">Flagsmith ?</div>
+    <div id="conn" title="connection"></div>
+  </div>
+</header>
+
+<main>
+  <!-- LEFT COLUMN -->
+  <div class="col">
+    <div class="panel hidden" id="panel-alert">
+      <h2>PRODUCTION ALERT · ALERTMANAGER</h2>
+      <div class="kv">
+        <div>alert <b id="a-name"></b></div>
+        <div>service <b id="a-service"></b></div>
+        <div>severity <b class="critical" id="a-severity"></b></div>
+        <div>started <b id="a-started"></b></div>
+        <div>incident <b id="a-id"></b></div>
+      </div>
+      <div class="metrics">
+        <div class="metric"><div class="label">CHECKOUT SUCCESS · BASELINE</div>
+          <div class="value good" id="m-baseline">—</div></div>
+        <div class="metric"><div class="label">CHECKOUT SUCCESS · NOW</div>
+          <div class="value bad" id="m-current">—</div></div>
+      </div>
+      <details class="alertjson"><summary>alert payload</summary><pre id="a-json"></pre></details>
+    </div>
+
+    <div class="panel hidden" id="panel-diag">
+      <h2>AGENT DIAGNOSIS</h2>
+      <div class="diagnosis" id="diagnosis"></div>
+    </div>
+
+    <div class="panel">
+      <h2>AGENT ACTION LOG</h2>
+      <div id="log"></div>
+    </div>
+  </div>
+
+  <!-- RIGHT COLUMN -->
+  <div class="col">
+    <div id="idle" class="panel idle">
+      <div class="big">🛡️</div>
+      <h1>All clear — no active incident</h1>
+      <p>FlagWarden is armed, watching <span class="mono">/webhooks/alertmanager</span>.<br/>
+      Flip a flag in Flagsmith and watch what happens.</p>
+    </div>
+
+    <div class="panel hidden" id="panel-cands">
+      <h2>FLAG-CHANGE CANDIDATES · RANKED FROM AUDIT TRAIL</h2>
+      <div id="cands"></div>
+    </div>
+
+    <div class="panel approval hidden" id="panel-approval">
+      <div class="count-label">⏸ HUMAN APPROVAL REQUIRED — PRODUCTION CHANGE</div>
+      <div class="countbar"><i id="countfill" style="width:100%"></i></div>
+      <div class="count-sec">auto-reject in <b id="countsec">—</b>s (fail-safe)</div>
+      <div class="btnrow">
+        <button class="action" id="reject">✕ REJECT</button>
+        <button class="action" id="approve">⛔ APPROVE KILL-SWITCH</button>
+      </div>
+    </div>
+
+    <div class="banner hidden" id="banner"></div>
+  </div>
+</main>
+
+<footer>
+  <a id="lk-g" target="_blank">Grafana</a>
+  <a id="lk-p" target="_blank">Prometheus</a>
+  <a id="lk-s" target="_blank">Storefront</a>
+  <a id="lk-f" target="_blank">Flagsmith</a>
+  <span style="margin-left:auto">Track 2 — Toggle Wars · FlagWarden</span>
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+let offsetMs = 0;
+
+async function tick() {
+  try {
+    const r = await fetch('/api/state');
+    const j = await r.json();
+    offsetMs = (j.meta.now_epoch * 1000) - Date.now();
+    $('conn').classList.remove('down');
+    $('chip-llm').textContent = 'LLM ' + (j.meta.llm_enabled ? 'on' : 'off');
+    $('chip-llm').classList.toggle('on', j.meta.llm_enabled);
+    $('chip-fs').textContent = 'Flagsmith ' + (j.meta.flagsmith_configured ? 'linked' : 'not configured');
+    $('chip-fs').classList.toggle('on', j.meta.flagsmith_configured);
+    $('project-label').textContent = j.meta.project || '';
+    for (const [id, key] of [['lk-g','grafana'],['lk-p','prometheus'],['lk-s','storefront'],['lk-f','flagsmith']])
+      $(id).href = j.meta.links[key];
+    render(j);
+  } catch {
+    $('conn').classList.add('down');
+  }
+}
+
+function pct(v, goodHigh=true) {
+  if (v === null || v === undefined) return '—';
+  return v + '%';
+}
+
+function render(j) {
+  const inc = j.incident;
+  $('idle').classList.toggle('hidden', !!inc);
+  $('panel-alert').classList.toggle('hidden', !inc);
+  $('panel-diag').classList.toggle('hidden', !inc || !inc.diagnosis);
+  $('log').innerHTML = inc ? inc.timeline.map(l =>
+    `<div class="logline"><span class="ts mono">${l.ts.slice(11,19)}</span><span class="lv-${l.level}">${esc(l.msg)}</span></div>`
+  ).join('') : '';
+  if (!inc) { $('status-badge').textContent = 'ARMED'; $('status-badge').className = 'badge'; hideDecide(); return; }
+
+  const badge = $('status-badge');
+  badge.textContent = inc.state.replace('_',' ');
+  badge.className = 'badge ' + inc.state;
+
+  $('a-name').textContent = inc.alert_name || '—';
+  $('a-service').textContent = inc.service || '—';
+  $('a-severity').textContent = (inc.severity || '—').toUpperCase();
+  $('a-started').textContent = inc.started_at ? inc.started_at.slice(11,19) + ' UTC' : '—';
+  $('a-id').textContent = inc.id;
+  $('a-json').textContent = JSON.stringify(inc.candidates ? inc.alert_payload || {} : {}, null, 2);
+  $('m-baseline').textContent = pct(inc.baseline_pct);
+  $('m-baseline').className = 'value ' + ((inc.baseline_pct ?? 0) >= 90 ? 'good' : 'bad');
+  $('m-current').textContent = pct(inc.current_pct);
+  $('m-current').className = 'value ' + ((inc.current_pct ?? 0) >= 90 ? 'good' : 'bad');
+  $('diagnosis').textContent = inc.diagnosis || 'Analyzing…';
+
+  // candidates
+  const has = inc.candidates && inc.candidates.length > 0;
+  $('panel-cands').classList.toggle('hidden', !has);
+  if (has) {
+    $('cands').innerHTML = inc.candidates.map((c, i) => {
+      const rec = c.record || {};
+      const confColor = c.confidence >= 75 ? 'var(--green)' : c.confidence >= 55 ? 'var(--amber)' : 'var(--dim)';
+      const diffs = (c.change_details || []).map(d =>
+        `<div class="diffline"><span class="field mono">${esc(d.field)}</span>` +
+        `<span class="old mono">${esc(String(d.old))}</span><span class="arrow">→</span>` +
+        `<span class="new mono">${esc(String(d.new))}</span></div>`).join('');
+      const isPrimary = i === 0 && c.confidence >= 75;
+      const verdictCls = isPrimary ? 'primary' : (c.confidence >= 60 ? 'mid' : 'dim');
+      const rankLabel = isPrimary ? '★ PRIMARY SUSPECT' : (c.verdict ? c.verdict.split('—')[0].trim().toUpperCase() : 'ALT #' + (i+1));
+      const vi = c.version_index;
+      const action = isPrimary && vi ? `REVERT PROPOSED: publish v${vi + 1} reverting v${vi} — new immutable version in Flagsmith history` : '';
+      const blast = rec.env_name ? `Blast radius: 100% of ${esc(rec.env_name)} environment traffic` : '';
+      return `<div class="cand ${i===0 ? 'primary' : ''}">
+        <div class="top"><span class="rank">${rankLabel}</span>
+          <span class="flagname mono">${esc(rec.name || '?')}</span>
+          <span class="conf"><span class="confbar"><i style="width:${c.confidence}%;background:${confColor}"></i></span>
+          <span class="pct">${c.confidence}%</span></span></div>
+        ${c.verdict ? `<div class="verdict ${verdictCls}">${esc(c.verdict)}</div>` : ''}
+        ${diffs ? `<div class="diff">${diffs}</div>` : ''}
+        ${action ? `<div class="actionline mono">⚡ ${esc(action)}</div>` : ''}
+        <div class="meta-line">
+          ${blast ? `<span class="blastline">${blast}</span>` : ''}
+          <span>env <b>${esc(rec.env_name || '?')}</b></span>
+          <span>changed by <b>${esc(c.author)}</b></span>
+          <span><b>${c.delta_to_onset_human}</b> before alert onset</span>
+          <span>${c.inferred ? 'details inferred from version chain' : 'exact diff from Flagsmith version history'}</span></div>
+        ${c.log ? `<div class="auditline mono">“${esc(c.log)}”</div>` : ''}
+      </div>`;
+    }).join('');
+  }
+
+  // approval gate
+  const awaiting = inc.state === 'AWAITING_APPROVAL';
+  $('panel-approval').classList.toggle('hidden', !awaiting);
+  if (awaiting && inc.deadline_epoch) {
+    const remain = Math.max(0, inc.deadline_epoch*1000 - (Date.now() + offsetMs));
+    const total = j.meta.approval_timeout_sec * 1000;
+    $('countfill').style.width = (remain/total*100).toFixed(1) + '%';
+    $('countsec').textContent = Math.ceil(remain/1000);
+  }
+  $('approve').disabled = !awaiting;
+  $('reject').disabled = !awaiting;
+
+  // banner
+  const banner = $('banner');
+  if (inc.state === 'RESOLVED') {
+    const mm = Math.floor((inc.mttr_sec||0)/60), ss = (inc.mttr_sec||0)%60;
+    banner.className = 'banner RESOLVED'; banner.classList.remove('hidden');
+    banner.innerHTML = `✅ INCIDENT RESOLVED — kill-switch executed after human approval.<br>
+      MTTR <b>${mm}m${String(ss).padStart(2,'0')}s</b> · recovery ${inc.recovery_verified ? 'verified via Prometheus' : 'not verified'} · flag disabled via Flagsmith API`;
+  } else if (inc.state === 'REJECTED') {
+    banner.className = 'banner REJECTED'; banner.classList.remove('hidden');
+    banner.textContent = '✕ Human rejected the proposed action — Flagsmith was left untouched.';
+  } else if (inc.state === 'EXPIRED') {
+    banner.className = 'banner EXPIRED'; banner.classList.remove('hidden');
+    banner.textContent = '⏱ Approval window expired — auto-rejected (fail-safe). No changes were made.';
+  } else if (inc.state === 'FAILED') {
+    banner.className = 'banner FAILED'; banner.classList.remove('hidden');
+    banner.textContent = '⚠ Execution failed: ' + (inc.error || 'unknown error');
+  } else {
+    banner.classList.add('hidden');
+  }
+}
+
+function hideDecide() {
+  $('panel-approval').classList.add('hidden');
+  $('banner').classList.add('hidden');
+  $('panel-cands').classList.add('hidden');
+}
+
+async function decide(d) {
+  $('approve').disabled = true; $('reject').disabled = true;
+  try { await fetch('/api/decision', {method:'POST', headers:{'Content-Type':'application/json'},
+         body: JSON.stringify({decision: d})}); } catch {}
+  tick();
+}
+
+$('approve').onclick = () => decide('approve');
+$('reject').onclick = () => decide('reject');
+
+function esc(s) { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML; }
+tick(); setInterval(tick, 1000);
+</script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+# Prometheus config for hybrid mode: infra in Docker, demo-app + agent running on the host.
+# Activate with:  PROM_CONFIG_FILE=./prometheus/prometheus.host.yml docker compose up -d prometheus alertmanager grafana
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+rule_files:
+  - /etc/prometheus/rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["host.docker.internal:9093"]
+
+scrape_configs:
+  - job_name: demo-app
+    static_configs:
+      - targets: ["host.docker.internal:8002"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
