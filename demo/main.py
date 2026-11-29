@@ -209,6 +209,8 @@ async function pollConfig() {
   } catch {}
 }
 pollConfig(); setInterval(pollConfig, 3000);
+// dev: ?autobuy=1 simulates a customer buying every 3s (for screen-recorded demos)
+if (location.search.indexOf('autobuy') !== -1) setTimeout(() => buy('nimbus-scooter'), 1500) || setInterval(() => buy('nimbus-buds'), 3000);
 </script>
 </body>
 </html>"""
