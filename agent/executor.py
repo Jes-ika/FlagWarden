@@ -49,8 +49,36 @@ async def run_kill_switch(store, admin, settings):
         await store.update(state=STATE_FAILED, error="no flag-change candidate")
         return
 
-    target = incident.candidates[0]["record"]
+    sel_idx = incident.selected_index if incident.selected_index is not None else 0
+    sel_idx = max(0, min(sel_idx, len(incident.candidates) - 1))
+    target = incident.candidates[sel_idx]["record"]
     feature_id, env_id, env_api_key = target["feature_id"], target["env_id"], target["env_api_key"]
+
+    # ---- stale-state guard: production must still look like it did at diagnosis
+    try:
+        fs_list = await asyncio.to_thread(admin.get_featurestates, env_api_key)
+        live_uuid = await asyncio.to_thread(admin._live_version_uuid, env_id, feature_id)
+        diagnosed_uuid = incident.candidates[sel_idx].get("version_uuid")
+        still_enabled = _enabled_for_feature(fs_list, feature_id)
+        if live_uuid and diagnosed_uuid and live_uuid != diagnosed_uuid:
+            await store.log(
+                f"State changed since diagnosis (live version {str(live_uuid)[:8]}… "
+                f"≠ diagnosed {str(diagnosed_uuid)[:8]}…) — refusing stale kill-switch", "bad")
+            await store.update(state=STATE_FAILED,
+                               error="stale diagnosis: flag state moved on since approval")
+            return
+        if still_enabled is False:
+            await store.log(
+                "Flag is already disabled — someone mitigated it during the approval "
+                "window. No write needed.", "good")
+            await store.update(state=STATE_RESOLVED,
+                               resolved_at=datetime.now(timezone.utc).isoformat(),
+                               recovery_verified=False)
+            await store.log("Resolved without action (already mitigated externally)", "good")
+            return
+    except Exception as exc:  # noqa: BLE001
+        await store.log(f"Pre-write verification failed: {exc}", "warn")  # non-fatal
+
     await store.log(
         f"Kill-switch: disabling '{target['name']}' in {target['env_name']} "
         f"(feature #{feature_id}) via Flagsmith Management API", "warn")

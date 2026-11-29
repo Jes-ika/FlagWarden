@@ -6,7 +6,7 @@ groups:
         expr: >
           sum(rate(checkout_requests_total{result="failure"}[30s]))
           / clamp_min(sum(rate(checkout_requests_total[30s])), 0.0001) > 0.5
-        for: 30s
+        for: 15s
         labels:
           severity: critical
           service: checkout

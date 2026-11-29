@@ -46,6 +46,7 @@ class Incident:
     current_pct: float | None = None
     decision: str | None = None          # approve | reject | expired
     decided_at: str | None = None
+    selected_index: int | None = None    # culprit chosen (LLM or fallback), validated
     resolved_at: str | None = None
     mttr_sec: int | None = None
     recovery_verified: bool = False
@@ -205,6 +206,7 @@ class IncidentStore:
                 "candidates": inc.candidates,
                 "decision": inc.decision,
                 "decided_at": inc.decided_at,
+                "selected_index": inc.selected_index,
                 "resolved_at": inc.resolved_at,
                 "mttr_sec": inc.mttr_sec,
                 "recovery_verified": inc.recovery_verified,

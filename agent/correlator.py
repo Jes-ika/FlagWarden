@@ -135,14 +135,13 @@ def attach_version_diffs(candidates: list, diff_fetch) -> list:
             c["confidence"] = min(c["confidence"], 50)
 
     candidates.sort(key=lambda c: (-c["confidence"], abs(c["delta_to_onset_sec"])))
-    for i, c in enumerate(candidates):
-        if i == 0 and c["confidence"] >= 75:
-            c["verdict"] = "PRIMARY SUSPECT — revert recommended"
-        elif i > 0 and c["record"].get("name") == candidates[0]["record"].get("name") \
-                and c["record"].get("env_name") == candidates[0]["record"].get("env_name"):
-            c["verdict"] = "same flag — earlier change (superseded by the most recent flip)"
-        elif c["confidence"] >= 60:
-            c["verdict"] = "considered — weak link to this alert"
-        else:
+    # Generic verdicts here; the "PRIMARY SUSPECT" label is applied to the
+    # LLM- (or fallback-) selected candidate in main.py.
+    for c in candidates:
+        if c.get("relevance_hits") == 0 and c["confidence"] <= 50:
             c["verdict"] = "dismissed — not related to this alert's context"
+        elif c["confidence"] >= 60:
+            c["verdict"] = "considered"
+        else:
+            c["verdict"] = "supporting context"
     return candidates

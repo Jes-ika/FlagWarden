@@ -264,6 +264,7 @@ function render(j) {
   const has = inc.candidates && inc.candidates.length > 0;
   $('panel-cands').classList.toggle('hidden', !has);
   if (has) {
+    const selIdx = inc.selected_index ?? 0;
     $('cands').innerHTML = inc.candidates.map((c, i) => {
       const rec = c.record || {};
       const confColor = c.confidence >= 75 ? 'var(--green)' : c.confidence >= 55 ? 'var(--amber)' : 'var(--dim)';
@@ -271,7 +272,7 @@ function render(j) {
         `<div class="diffline"><span class="field mono">${esc(d.field)}</span>` +
         `<span class="old mono">${esc(String(d.old))}</span><span class="arrow">→</span>` +
         `<span class="new mono">${esc(String(d.new))}</span></div>`).join('');
-      const isPrimary = i === 0 && c.confidence >= 75;
+      const isPrimary = i === selIdx;
       const verdictCls = isPrimary ? 'primary' : (c.confidence >= 60 ? 'mid' : 'dim');
       const rankLabel = isPrimary ? '★ PRIMARY SUSPECT' : (c.verdict ? c.verdict.split('—')[0].trim().toUpperCase() : 'ALT #' + (i+1));
       const vi = c.version_index;

@@ -97,11 +97,27 @@ async def incident_flow(alert: dict):
             lambda c: version_diff(admin, c["record"]["env_id"], c["record"]["feature_id"], c),
         )
 
-        diagnosis = await diagnose(alert, candidates,
+        # The LLM (when configured) picks the culprit among correlator-vetted
+        # candidates; the index is validated and the executor re-verifies live
+        # state before writing. Without an LLM: correlator's top candidate.
+        selection = await diagnose(alert, candidates,
                                    round(baseline, 1) if baseline is not None else None,
                                    round(current, 1) if current is not None else None,
                                    settings)
-        await store.analysis_ready(candidates, diagnosis, analysis["considered_events"])
+        sel_idx = selection["selected_index"]
+        chosen = candidates[sel_idx]
+        chosen["verdict"] = "PRIMARY SUSPECT — revert recommended"
+        for j, c in enumerate(candidates):
+            if j != sel_idx and c["record"].get("name") == chosen["record"].get("name") \
+                    and c["record"].get("env_name") == chosen["record"].get("env_name"):
+                c["verdict"] = "same flag — earlier change (superseded by the most recent flip)"
+
+        await store.update(selected_index=sel_idx)
+        await store.analysis_ready(candidates, selection["narrative"], analysis["considered_events"])
+        await store.analysis_progress(
+            f"Culprit selection by {selection['selector']}: "
+            f"'{chosen['record']['name']}' (validated against {len(candidates)} "
+            f"correlator candidates)")
 
         await store.open_approval(settings.approval_timeout_sec)
         incident = await store.get()
