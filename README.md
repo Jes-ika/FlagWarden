@@ -7,7 +7,7 @@ _Submission for Track 2 (AI Agents & Feature Flags) — Toggle Wars: The Flagsmi
 - **Verified end-to-end on Flagsmith Cloud free tier** (Nov 2026) — v2 feature versioning is enabled by default on new Cloud projects, and FlagWarden's whole reasoning substrate (version history) plus its remediation path (version + publish) work there. All rehearsal incidents in the demo ran against real Flagsmith Cloud with synthetic load; `devtools/mock_flagsmith.py` exists for offline development only.
 - **Safety invariants in code, not prose:** the HITL gate is a state machine (`agent/hitl.py` — there is no code path from an alert to a Flagsmith write that doesn't pass `IncidentStore.decide()`), approvals auto-reject on timeout, the executor re-verifies live version state before writing (stale-diagnosis refusal), and the LLM can only *select* among correlator-vetted candidates — never introduce a target.
 - **Tests:** `pytest tests/ -q` covers the correlator's decoy-dismissal scoring, the gate's single-use/approve/reject/expire paths, and serializer-shape handling.
-- > 🔗 **Demo video:** _link will be added here_ · 🎞 Storyboard below.
+- ▶️ **Demo video:** [https://youtu.be/aufBXHBb2LA](https://youtu.be/aufBXHBb2LA) — a real incident: alert → Flagsmith version-history correlation → GLM diagnosis with decoy dismissal → human-approved revert via v2 version publish → Prometheus-verified recovery. Storyboard below.
 
 ## The problem
 
